@@ -1,0 +1,124 @@
+import React, { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { base44 } from '@/api/base44Client';
+import { Plus, Sparkles } from 'lucide-react';
+import { Button } from '@/components/ui/button';    
+import { motion, AnimatePresence } from 'framer-motion';
+import ClothingCard from '@/components/wardrobe/ClothingCard';
+import CategoryFilter from '@/components/wardrobe/CategoryFilter';
+import AddClothingModal from '@/components/wardrobe/AddClothingModal';
+import BulkAddClothingModal from '@/components/wardrobe/BulkAddClothingModal';
+import ClothingDetailsModal from '@/components/wardrobe/ClothingDetailsModal';
+import EmptyState from '@/components/wardrobe/EmptyState';
+import { Link } from 'react-router-dom';
+import { createPageUrl } from '@/utils';
+import { Skeleton } from '@/components/ui/skeleton';
+
+export default function Wardrobe() {
+  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [showBulkAddModal, setShowBulkAddModal] = useState(false);
+  const [selectedItem, setSelectedItem] = useState(null);
+  const queryClient = useQueryClient();
+
+  const { data: clothes = [], isLoading } = useQuery({
+    queryKey: ['clothing'],
+    queryFn: () => base44.entities.ClothingItem.list('-created_date')
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, data }) => base44.entities.ClothingItem.update(id, data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['clothing'] })
+  });
+
+  const filteredClothes = selectedCategory === 'all'
+    ? clothes
+    : clothes.filter(item => item.category === selectedCategory);
+
+  const handleFavorite = (item) => {
+    updateMutation.mutate({ id: item.id, data: { is_favorite: !item.is_favorite } });
+  };
+
+  return (
+    <div className="min-h-screen">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Header */}
+        <div className="flex flex-col gap-4 mb-8">
+          <div>
+            <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 tracking-tight">
+              Mi Armario
+            </h1>
+            <p className="text-gray-600 mt-1">
+              {clothes.length} {clothes.length === 1 ? 'prenda' : 'prendas'}
+            </p>
+          </div>
+        </div>
+
+        {/* Filters */}
+        <div className="mb-8">
+          <CategoryFilter
+            selected={selectedCategory}
+            onChange={setSelectedCategory}
+          />
+        </div>
+
+        {/* Grid */}
+        {isLoading ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-6">
+            {[...Array(8)].map((_, i) => (
+              <div key={i} className="space-y-3">
+                <Skeleton className="aspect-[3/4] rounded-2xl" />
+                <Skeleton className="h-4 w-3/4" />
+                <Skeleton className="h-3 w-1/2" />
+              </div>
+            ))}
+          </div>
+        ) : filteredClothes.length === 0 && clothes.length === 0 ? (
+          <EmptyState onAdd={() => setShowAddModal(true)} />
+        ) : filteredClothes.length === 0 ? (
+          <div className="text-center py-16">
+            <p className="text-gray-500">No hay prendas en esta categoría</p>
+          </div>
+        ) : (
+          <motion.div
+            layout
+            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-6"
+          >
+            <AnimatePresence>
+              {filteredClothes.map((item) => (
+                <ClothingCard
+                  key={item.id}
+                  item={item}
+                  onFavorite={handleFavorite}
+                  onClick={() => setSelectedItem(item)}
+                />
+              ))}
+            </AnimatePresence>
+          </motion.div>
+        )}
+      </div>
+
+      {/* Floating Add Button */}
+      <button
+        onClick={() => setShowBulkAddModal(true)}
+        className="fixed bottom-24 right-6 w-14 h-14 theme-gradient rounded-full shadow-lg flex items-center justify-center text-white hover:scale-110 transition-transform z-40"
+        title="Agregar prendas"
+      >
+        <Plus className="w-6 h-6" />
+      </button>
+
+      <BulkAddClothingModal
+        open={showBulkAddModal}
+        onOpenChange={setShowBulkAddModal}
+        onSuccess={() => queryClient.invalidateQueries({ queryKey: ['clothing'] })}
+      />
+
+      <ClothingDetailsModal
+        item={selectedItem}
+        open={!!selectedItem}
+        onOpenChange={(open) => !open && setSelectedItem(null)}
+        onSuccess={() => queryClient.invalidateQueries({ queryKey: ['clothing'] })}
+      />
+    </div>
+  );
+}
